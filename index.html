@@ -52,9 +52,16 @@ const $=id=>document.getElementById(id);
 function save(){localStorage.setItem(KEY,JSON.stringify(clients));render()}
 function coordsFromLink(value){
  if(!value)return null;
- let s=value.trim(),m;
- const patterns=[/@(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|center)=(-?\d{1,2}\.\d+)%?2C?%?2?C?(-?\d{1,3}\.\d+)/];
- for(const p of patterns){m=s.match(p);if(m){const lat=+m[1],lon=+m[2];if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon}}}
+ let s=value.trim();
+ try{s=decodeURIComponent(s)}catch(e){}
+ const patterns=[
+  /@(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)/,
+  /!3d(-?\\d{1,2}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)/,
+  /(?:[?&]|^)(?:q|query|ll|center|destination)=(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)/i,
+  /geo:(-?\\d{1,2}\\.\\d+),(-?\\d{1,3}\\.\\d+)/i,
+  /(?:^|[^\\d])(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)(?:$|[^\\d])/ 
+ ];
+ for(const p of patterns){const m=s.match(p);if(m){const lat=+m[1],lon=+m[2];if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon}}}
  return null;
 }
 function distanceKm(a,b){
