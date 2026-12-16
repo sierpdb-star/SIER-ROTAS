@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2b">
+<title>SIER ROTAS</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121e30;--panel2:#18263b;--line:#263850;--muted:#9aacc2;--text:#f4f7fb;--blue:#48a4ff;--green:#45d3a0;--red:#ff7373}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101d31 0%,var(--bg) 45%);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+.app{max-width:760px;margin:auto;padding:18px 16px 40px}.top{display:flex;align-items:center;justify-content:space-between;margin:8px 0 22px}.brand{display:flex;align-items:center;gap:11px}.logo{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,#2386e8,#42d3ad);display:grid;place-items:center;font-weight:900;color:#071321;letter-spacing:-1px}.brand h1{font-size:19px;margin:0;letter-spacing:.7px}.brand small{color:var(--muted);font-size:11px;letter-spacing:1.5px}.pill{border:1px solid #31506b;color:#9dcfff;padding:7px 10px;border-radius:99px;font-size:12px}
+h2{font-size:20px;margin:0 0 5px}.sub{color:var(--muted);margin:0 0 18px;font-size:13px;line-height:1.5}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:18px}.stat,.card{background:rgba(18,30,48,.94);border:1px solid var(--line);border-radius:17px}.stat{padding:13px 12px}.stat b{display:block;font-size:20px}.stat span{color:var(--muted);font-size:11px}
+.card{padding:17px;margin-bottom:14px}.cardhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.cardhead h3{margin:0;font-size:15px}.hint{color:var(--muted);font-size:12px}
+label{display:block;color:#c7d4e4;font-size:12px;margin:0 0 7px}input{width:100%;padding:13px 14px;border-radius:11px;border:1px solid #30435c;background:#0c1727;color:white;font:inherit;outline:none}input:focus{border-color:var(--blue)}.field{margin-bottom:13px}.optional{color:#8296ae;font-weight:400}
+button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cursor:pointer}.primary{background:linear-gradient(100deg,#2389ed,#32b9bd);color:#041321;width:100%}.secondary{background:#1b2b41;color:#dce9f8;border:1px solid #30445d}.gps{display:flex;align-items:center;gap:8px}.row{display:flex;gap:9px}.row>*{flex:1}
+.notice{border:1px solid #34516c;background:#11253a;border-radius:12px;padding:12px;color:#bdd7ef;font-size:12px;line-height:1.5;margin-top:12px}
+.client{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #24364c}.client:last-child{border:0;padding-bottom:0}.number{width:34px;height:34px;border-radius:11px;background:#1c3855;color:#8ecaff;display:grid;place-items:center;font-weight:700;flex:none}.clientmain{min-width:0;flex:1}.clientmain b{display:block;font-size:14px}.clientmain span{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.tag{font-size:10px;color:#f5ca7a;border:1px solid #665333;border-radius:99px;padding:4px 7px;white-space:nowrap}.tag.ok{color:#6de0b7;border-color:#28634f}.delete{background:transparent;color:#9bafc5;padding:8px;font-size:18px}.empty{text-align:center;padding:24px 10px;color:var(--muted);font-size:13px}.tabs{display:flex;gap:8px;margin:0 0 15px}.tab{flex:1;background:#101c2d;color:#9db0c7;border:1px solid var(--line)}.tab.active{background:#1d3854;color:#fff;border-color:#3979ad}.hidden{display:none!important}.foot{text-align:center;color:#71859c;font-size:11px;margin:24px 0 0}
+@media(min-width:600px){.app{padding:26px 24px}.stats{gap:13px}.stat{padding:16px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="top"><div class="brand"><div class="logo">SR</div><div><h1>SIER ROTAS</h1><small>SIER CORP · ROTAS INTELIGENTES</small></div></div><span class="pill">30 km</span></header>
+<section><h2>Sua rota, organizada.</h2><p class="sub">Cadastre seus clientes. A sequência será calculada com base na sua localização e nas vias reais quando a etapa de mapas estiver conectada.</p></section>
+<div class="stats"><div class="stat"><b id="total">0</b><span>CLIENTES</span></div><div class="stat"><b>30 km</b><span>RAIO DE BUSCA</span></div><div class="stat"><b id="gpsStatus">—</b><span>GPS</span></div></div>
+<nav class="tabs"><button class="tab active" id="tabClients">Clientes</button><button class="tab" id="tabRoute">Minha rota</button></nav>
+<section id="clientsPanel">
+<div class="card">
+<div class="cardhead"><h3>Novo cliente</h3><span class="hint">Cadastro rápido</span></div>
+<form id="clientForm">
+<div class="field"><label for="name">Nome do cliente</label><input id="name" required maxlength="80" placeholder="Ex.: João Silva"></div>
+<div class="field"><label for="address">Rua / endereço <span class="optional">(sem número da casa)</span></label><input id="address" required maxlength="180" placeholder="Ex.: Rua das Flores, Trancoso"></div>
+<div class="field"><label for="mapLink">Link de localização <span class="optional">(opcional, para corrigir o ponto no mapa)</span></label><input id="mapLink" inputmode="url" placeholder="Cole o link do Google Maps ou WhatsApp"></div>
+<button class="primary" type="submit">＋ Adicionar cliente</button>
+</form>
+<div class="notice">O link não é obrigatório. Use-o quando o endereço não for encontrado ou apontar para o lugar errado. A localização confirmada ficará vinculada ao endereço do cliente.</div>
+</div>
+<div class="card"><div class="cardhead"><h3>Clientes cadastrados</h3><span class="hint" id="countLabel">0 clientes</span></div><div id="clientList"><div class="empty">Ainda não há clientes cadastrados.</div></div></div>
+</section>
+<section id="routePanel" class="hidden">
+<div class="card"><div class="cardhead"><h3>Ponto de partida</h3><span class="hint">Sua posição atual</span></div><p class="sub" id="originText">Aguardando localização do aparelho.</p><button class="secondary gps" id="getGps">◎ Usar minha localização atual</button><div class="notice">A origem acompanha sua posição atual. O raio de 30 km será aplicado às coordenadas dos clientes assim que os pontos forem localizados.</div></div>
+<div class="card"><div class="cardhead"><h3>Sequência de visitas</h3><span class="hint" id="routeCount">0 paradas</span></div><div id="routeList" class="empty">Cadastre clientes para montar sua rota.</div><div class="notice">Nesta primeira versão, o cadastro fica salvo neste aparelho. O cálculo do melhor caminho pelas ruas e a exibição do traçado no mapa serão ligados na próxima etapa; ainda não estamos simulando uma rota otimizada.</div></div>
+</section>
+<p class="foot">SIER CORP · Seus cadastros ficam salvos neste aparelho.</p>
+</main>
+<script>
+const KEY='sier_rotas_clients_v1';
+let clients=JSON.parse(localStorage.getItem(KEY)||'[]');
+let origin=null;
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(KEY,JSON.stringify(clients));render()}
+function coordsFromLink(value){
+ if(!value)return null;
+ let s=value.trim(),m;
+ const patterns=[/@(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|center)=(-?\d{1,2}\.\d+)%?2C?%?2?C?(-?\d{1,3}\.\d+)/];
+ for(const p of patterns){m=s.match(p);if(m){const lat=+m[1],lon=+m[2];if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon}}}
+ return null;
+}
+function render(){
+ $('total').textContent=clients.length;$('countLabel').textContent=clients.length+' clientes';$('routeCount').textContent=clients.length+' paradas';
+ $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':'A localizar')+'</span><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
+ $('routeList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag">'+(c.coords?'Ponto salvo':'Pendente')+'</span></div>').join():'<div class="empty">Cadastre clientes para montar sua rota.</div>';
+ document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save()}));
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('clientForm').addEventListener('submit',e=>{
+ e.preventDefault();const name=$('name').value.trim(),address=$('address').value.trim(),link=$('mapLink').value.trim();
+ if(!name||!address)return;
+ const coords=coordsFromLink(link);
+ clients.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name,address,coords,locationSource:coords?'link':'pending',createdAt:new Date().toISOString()});
+ save();e.target.reset();
+ if(link&&!coords)alert('Não consegui identificar coordenadas nesse link. O cliente foi salvo e você poderá corrigir a localização depois usando um link completo do Maps.');
+});
+function locate(){if(!navigator.geolocation){alert('Este aparelho não disponibilizou GPS neste navegador.');return}
+ $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';
+ navigator.geolocation.getCurrentPosition(p=>{origin={lat:p.coords.latitude,lon:p.coords.longitude};$('gpsStatus').textContent='Ativo';$('originText').textContent='Localização atual obtida com precisão aproximada de '+Math.round(p.coords.accuracy)+' m.'},err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
+ $('getGps').addEventListener('click',locate);
+function tab(which){const route=which==='route';$('clientsPanel').classList.toggle('hidden',route);$('routePanel').classList.toggle('hidden',!route);$('tabClients').classList.toggle('active',!route);$('tabRoute').classList.toggle('active',route);if(route&&!origin)locate()}
+$('tabClients').addEventListener('click',()=>tab('clients'));$('tabRoute').addEventListener('click',()=>tab('route'));
+render();
+</script>
+</body></html>
