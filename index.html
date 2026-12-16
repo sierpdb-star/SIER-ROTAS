@@ -17,6 +17,7 @@ label{display:block;color:#c7d4e4;font-size:12px;margin:0 0 7px}input{width:100%
 button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cursor:pointer}.primary{background:linear-gradient(100deg,#2389ed,#32b9bd);color:#041321;width:100%}.secondary{background:#1b2b41;color:#dce9f8;border:1px solid #30445d}.gps{display:flex;align-items:center;gap:8px}.row{display:flex;gap:9px}.row>*{flex:1}
 .notice{border:1px solid #34516c;background:#11253a;border-radius:12px;padding:12px;color:#bdd7ef;font-size:12px;line-height:1.5;margin-top:12px}
 .client{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #24364c}.client:last-child{border:0;padding-bottom:0}.number{width:34px;height:34px;border-radius:11px;background:#1c3855;color:#8ecaff;display:grid;place-items:center;font-weight:700;flex:none}.clientmain{min-width:0;flex:1}.clientmain b{display:block;font-size:14px}.clientmain span{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.tag{font-size:10px;color:#f5ca7a;border:1px solid #665333;border-radius:99px;padding:4px 7px;white-space:nowrap}.tag.ok{color:#6de0b7;border-color:#28634f}.delete{background:transparent;color:#9bafc5;padding:8px;font-size:18px}.empty{text-align:center;padding:24px 10px;color:var(--muted);font-size:13px}.tabs{display:flex;gap:8px;margin:0 0 15px}.tab{flex:1;background:#101c2d;color:#9db0c7;border:1px solid var(--line)}.tab.active{background:#1d3854;color:#fff;border-color:#3979ad}.hidden{display:none!important}.foot{text-align:center;color:#71859c;font-size:11px;margin:24px 0 0}
+.suggestions{font-size:12px;color:#9dcfff;margin-top:6px;min-height:16px}.edit{background:#20344b;color:#cce4ff;border:1px solid #35516e;padding:7px 9px;font-size:12px}.client-tools{display:flex;align-items:center;gap:5px}
 @media(min-width:600px){.app{padding:26px 24px}.stats{gap:13px}.stat{padding:16px}}
 
 #routeMap{height:330px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:14px;background:#0c1727}.route-actions{display:flex;gap:8px;margin-top:12px}.route-actions button{flex:1}.route-meta{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.5}.leaflet-container{font:12px system-ui}
@@ -24,7 +25,7 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 </head>
 <body>
 <main class="app">
-<header class="top"><div class="brand"><div class="logo">SR</div><div><h1>SIER ROTAS</h1><small>SIER CORP · ROTAS INTELIGENTES</small></div></div><span class="pill">30 km</span></header>
+<header class="top"><div class="brand"><div class="logo">SR</div><div><h1>SIER ROTAS</h1><small>SIER CORP · ROTAS INTELIGENTES</small></div></div><span class="pill" id="radiusBadge">30 km</span></header>
 <section><h2>Sua rota, organizada.</h2><p class="sub">Cadastre seus clientes. A sequência será calculada com base na sua localização e nas vias reais quando a etapa de mapas estiver conectada.</p></section>
 <div class="stats"><div class="stat"><b id="total">0</b><span>CLIENTES</span></div><div class="stat"><b id="nearbyTotal">0</b><span>CLIENTES NO RAIO</span></div><div class="stat"><b id="gpsStatus">—</b><span>GPS</span></div></div>
 <nav class="tabs"><button class="tab active" id="tabClients">Clientes</button><button class="tab" id="tabRoute">Minha rota</button></nav>
@@ -32,8 +33,8 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 <div class="card">
 <div class="cardhead"><h3>Novo cliente</h3><span class="hint">Cadastro rápido</span></div>
 <form id="clientForm">
-<div class="field"><label for="name">Nome do cliente</label><input id="name" required maxlength="80" placeholder="Ex.: João Silva"></div>
-<div class="field"><label for="address">Rua / endereço <span class="optional">(sem número da casa)</span></label><input id="address" required maxlength="180" placeholder="Ex.: Rua das Flores, Trancoso"></div>
+<div class="field"><label for="name">Nome do cliente</label><input id="name" required maxlength="80" list="knownClients" autocomplete="off" placeholder="Ex.: João Silva"><datalist id="knownClients"></datalist><div class="suggestions" id="nameSuggestion"></div></div>
+<div class="field"><label for="address">Rua / endereço <span class="optional">(sem número da casa)</span></label><input id="address" required maxlength="180" placeholder="Ex.: Rua das Flores, Trancoso"><button class="secondary" id="searchAddress" type="button" style="width:100%;margin-top:7px">⌕ Pesquisar no Google Maps</button></div>
 <div class="field"><label for="mapLink">Link de localização <span class="optional">(opcional, para corrigir o ponto no mapa)</span></label><input id="mapLink" inputmode="url" placeholder="Cole o link do Google Maps ou WhatsApp"></div>
 <button class="primary" type="submit">＋ Adicionar cliente</button>
 </form>
@@ -42,7 +43,7 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 <div class="card"><div class="cardhead"><h3>Clientes cadastrados</h3><span class="hint" id="countLabel">0 clientes</span></div><div id="clientList"><div class="empty">Ainda não há clientes cadastrados.</div></div></div>
 </section>
 <section id="routePanel" class="hidden">
-<div class="card"><div class="cardhead"><h3>Ponto de partida</h3><span class="hint">Sua posição atual</span></div><p class="sub" id="originText">Aguardando localização do aparelho.</p><button class="secondary gps" id="getGps">◎ Usar minha localização atual</button><div class="notice">A origem acompanha sua posição atual. O raio de 30 km será aplicado às coordenadas dos clientes assim que os pontos forem localizados.</div></div>
+<div class="card"><div class="cardhead"><h3>Ponto de partida</h3><span class="hint">Sua posição atual</span></div><p class="sub" id="originText">Aguardando localização do aparelho.</p><button class="secondary gps" id="getGps">◎ Usar minha localização atual</button><div class="field" style="margin-top:15px"><label for="radiusInput">Raio máximo de clientes (km)</label><div class="row"><input id="radiusInput" type="number" min="1" max="300" step="1" value="30" inputmode="numeric"><button class="secondary" id="saveRadius" type="button">Salvar raio</button></div></div><div class="notice">O ponto azul mostra sua posição atual. O raio configurado será aplicado às coordenadas dos clientes.</div></div>
 <div class="card"><div class="cardhead"><h3>Sequência de visitas</h3><span class="hint" id="routeCount">0 paradas</span></div><button class="primary" id="optimizeBtn" type="button">↗ Calcular melhor sequência</button><div class="route-meta" id="routeMeta">A rota será calculada pelas vias disponíveis, sem retorno obrigatório ao ponto de partida.</div><div id="routeMap"></div><div id="routeList" class="empty">Cadastre clientes e obtenha o GPS para calcular a rota.</div><div class="route-actions"><button class="secondary" id="openGoogle" type="button" disabled>Abrir navegação</button><button class="secondary" id="clearRoute" type="button">Limpar cálculo</button></div><div class="notice">O cálculo usa a rede viária do OpenStreetMap via OSRM. É uma estimativa de percurso, sem trânsito ao vivo. O servidor público pode limitar ou indisponibilizar pedidos.</div></div>
 </section>
 <p class="foot">SIER CORP · Seus cadastros ficam salvos neste aparelho.</p>
@@ -52,9 +53,11 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 const KEY='sier_rotas_clients_v1';
 let clients=JSON.parse(localStorage.getItem(KEY)||'[]');
 let origin=null;
-let optimizedStops=null, routeMap=null, routeLayer=null, routeMarkers=[];
+let radiusKm=Number(localStorage.getItem('sier_rotas_radius_km')||30);
+let optimizedStops=null, routeMap=null, routeLayer=null, routeMarkers=[], userMarker=null, accuracyCircle=null, gpsWatchId=null;
 const $=id=>document.getElementById(id);
 function clearRouteVisuals(){optimizedStops=null;$('openGoogle').disabled=true;if(routeLayer)routeLayer.clearLayers();routeMarkers.forEach(m=>routeMap&&routeMap.removeLayer(m));routeMarkers=[];$('routeMeta').textContent='Há alterações nos clientes ou na origem. A sequência será recalculada.'}
+function updateUserMarker(){if(!routeMap||!origin)return;const ll=[origin.lat,origin.lon];if(!userMarker)userMarker=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#168cff',fillOpacity:1}).addTo(routeMap).bindPopup('Você está aqui');else userMarker.setLatLng(ll);if(accuracyCircle)routeMap.removeLayer(accuracyCircle);accuracyCircle=L.circle(ll,{radius:Math.max(15,origin.accuracy||25),color:'#168cff',weight:1,fillColor:'#168cff',fillOpacity:.08}).addTo(routeMap)}
 function save(){localStorage.setItem(KEY,JSON.stringify(clients));clearRouteVisuals();render()}
 function coordsFromLink(value){
  if(!value)return null;
@@ -77,16 +80,17 @@ function distanceKm(a,b){
 }
 function render(){
  const located=clients.filter(c=>c.coords&&Number.isFinite(c.coords.lat)&&Number.isFinite(c.coords.lon));
- const nearby=origin?located.map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=30).sort((a,b)=>a.distance-b.distance):[];
+ const nearby=origin?located.map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=radiusKm).sort((a,b)=>a.distance-b.distance):[];
  const outside=origin?located.length-nearby.length:0;
- $('total').textContent=clients.length;$('countLabel').textContent=clients.length+' clientes';
+ $('total').textContent=clients.length;$('countLabel').textContent=clients.length+' clientes';$('radiusBadge').textContent=radiusKm+' km';$('radiusInput').value=radiusKm;$('knownClients').innerHTML=clients.map(c=>'<option value="'+esc(c.name)+'"></option>').join();
  $('nearbyTotal').textContent=origin?nearby.length:'—';
  $('routeCount').textContent=origin?nearby.length+' no raio · '+outside+' fora':'GPS necessário';
- $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':(c.locationSource==='searching'?'Buscando...':(c.locationSource==='not_found'?'Cole o link':'A localizar')))+'</span><button class="secondary" data-loc="'+c.id+'" type="button">📍</button><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
+ $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':(c.locationSource==='searching'?'Buscando...':(c.locationSource==='not_found'?'Cole o link':'A localizar')))+'</span><button class="secondary" data-edit="'+c.id+'" type="button">Editar</button><button class="secondary" data-loc="'+c.id+'" type="button">📍</button><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
  if(!origin){$('routeList').innerHTML='<div class="empty">Ative o GPS para filtrar os clientes dentro de 30 km.</div>'}
  else if(!nearby.length){$('routeList').innerHTML='<div class="empty">Nenhum cliente localizado dentro do raio de 30 km. Clientes sem coordenadas precisam de um link de localização válido.</div>'}
  else{const display=optimizedStops||nearby;$('routeList').innerHTML=display.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+(c.roadDistance?((c.roadDistance/1000).toFixed(1)+' km de via'):c.distance.toFixed(1)+' km em linha reta')+'</span></div>').join()}
  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save();autoOptimizeRoute()}));
+ document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editClient(b.dataset.edit)));
  document.querySelectorAll('[data-loc]').forEach(b=>b.addEventListener('click',()=>{
   const item=clients.find(c=>c.id===b.dataset.loc);if(!item)return;
   const link=prompt('Cole o link completo de compartilhamento do Google Maps deste cliente:');
@@ -108,12 +112,12 @@ function drawRoute(geometry,stops){
  routeLayer.addData(geometry);
  const all=[origin,...stops.map(s=>s.coords)];
  all.forEach((p,i)=>{const marker=L.marker([p.lat,p.lon]).addTo(routeMap).bindPopup(i===0?'Início — sua localização':(i)+'. '+esc(stops[i-1].name));routeMarkers.push(marker)});
- const bounds=L.latLngBounds(all.map(p=>[p.lat,p.lon]));routeMap.fitBounds(bounds.pad(.15));
+ const bounds=L.latLngBounds(all.map(p=>[p.lat,p.lon]));routeMap.fitBounds(bounds.pad(.15));updateUserMarker();
  setTimeout(()=>routeMap.invalidateSize(),150);
 }
 async function optimizeRoute(silent=false){
  if(!origin){alert('Obtenha sua localização atual primeiro.');return}
- const stops=clients.filter(c=>c.coords&&Number.isFinite(c.coords.lat)&&Number.isFinite(c.coords.lon)).map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=30);
+ const stops=clients.filter(c=>c.coords&&Number.isFinite(c.coords.lat)&&Number.isFinite(c.coords.lon)).map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=radiusKm);
  if(!stops.length){$('routeMeta').textContent='Nenhum cliente localizado dentro de 30 km para calcular.';if(!silent)alert('Não há clientes com coordenadas válidas dentro de 30 km.');return}
  if(stops.length>99){alert('Para este servidor de demonstração, reduza a rota para no máximo 99 clientes.');return}
  const btn=$('optimizeBtn');btn.disabled=true;btn.textContent='Calculando pelas ruas...';$('routeMeta').textContent='Consultando a rede viária. Aguarde.';
@@ -138,15 +142,17 @@ async function optimizeRoute(silent=false){
 }
 
 function autoOptimizeRoute(){if(origin)optimizeRoute(true)}
+function editClient(id){const c=clients.find(x=>x.id===id);if(!c)return;const name=prompt('Nome do cliente:',c.name);if(name===null)return;const address=prompt('Endereço do cliente:',c.address);if(address===null)return;const link=prompt('Link do Google Maps (deixe vazio para buscar pelo endereço):',c.locationUrl||'');if(link===null)return;const point=coordsFromLink(link);c.name=name.trim();c.address=address.trim();c.locationUrl=link.trim();if(point){c.coords=point;c.locationSource='link';save();autoOptimizeRoute();return}c.coords=null;c.locationSource='searching';save();geocodeAddress(c.address).then(coords=>{const current=clients.find(x=>x.id===id);if(!current)return;if(coords){current.coords=coords;current.locationSource='geocoded'}else current.locationSource='not_found';save();if(coords)autoOptimizeRoute()}).catch(err=>{const current=clients.find(x=>x.id===id);if(current)current.locationSource='not_found';save();alert('Cliente atualizado, mas a busca falhou: '+err.message)})}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let lastGeocodeAt=0;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function geocodeAddress(address){
  const pause=Math.max(0,1100-(Date.now()-lastGeocodeAt));if(pause)await wait(pause);
  lastGeocodeAt=Date.now();
- const query=address+', Brasil';
- const url='https://photon.komoot.io/api/?q='+encodeURIComponent(query)+'&limit=1&lang=pt'+(origin?'&lat='+origin.lat+'&lon='+origin.lon:'');
- const response=await fetch(url,{headers:{'Accept':'application/geo+json'}});
+ const query=address+', Trancoso, Porto Seguro, Bahia, Brasil';
+ const url='https://photon.komoot.io/api/?q='+encodeURIComponent(query)+'&limit=5';
+ let response=await fetch(url,{headers:{'Accept':'application/geo+json'}});
+ if(!response.ok)response=await fetch('https://photon.komoot.io/api/?q='+encodeURIComponent(address+', Porto Seguro, Bahia, Brasil'),{headers:{'Accept':'application/geo+json'}});
  if(!response.ok)throw new Error('Busca de endereço indisponível (HTTP '+response.status+').');
  const data=await response.json(),feature=data.features?.[0];
  if(!feature?.geometry?.coordinates)return null;
@@ -173,10 +179,13 @@ $('clientForm').addEventListener('submit',async e=>{
   }catch(err){const saved=clients.find(c=>c.id===id);if(saved){saved.locationSource='not_found';save()}alert('O cliente foi salvo, mas a busca automática falhou. Você pode colar o link do Maps depois. '+err.message)}
  }
 });
+function applyPosition(p){const old=origin;origin={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy};$('gpsStatus').textContent='Ativo';$('originText').textContent='Você está aqui · precisão aproximada de '+Math.round(p.coords.accuracy)+' m.';updateUserMarker();render();if(!old||distanceKm(old,origin)>.05){clearRouteVisuals();autoOptimizeRoute()}}
 function locate(){if(!navigator.geolocation){alert('Este aparelho não disponibilizou GPS neste navegador.');return}
- $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';
- navigator.geolocation.getCurrentPosition(p=>{origin={lat:p.coords.latitude,lon:p.coords.longitude};clearRouteVisuals();$('gpsStatus').textContent='Ativo';$('originText').textContent='Localização atual obtida com precisão aproximada de '+Math.round(p.coords.accuracy)+' m.';render();autoOptimizeRoute()},err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
+ $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';navigator.geolocation.getCurrentPosition(applyPosition,err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});if(gpsWatchId===null)gpsWatchId=navigator.geolocation.watchPosition(applyPosition,()=>{}, {enableHighAccuracy:true,maximumAge:10000,timeout:20000})}
  $('getGps').addEventListener('click',locate);
+$('saveRadius').addEventListener('click',()=>{const n=Number($('radiusInput').value);if(!Number.isFinite(n)||n<1||n>300){alert('Escolha um raio entre 1 e 300 km.');return}radiusKm=Math.round(n);localStorage.setItem('sier_rotas_radius_km',String(radiusKm));clearRouteVisuals();render();autoOptimizeRoute()});
+$('searchAddress').addEventListener('click',()=>{const q=$('address').value.trim();if(!q){alert('Digite primeiro o endereço que deseja pesquisar.');return}window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+', Trancoso, Porto Seguro, Bahia, Brasil'),'_blank','noopener')});
+$('name').addEventListener('input',()=>{const value=$('name').value.trim().toLocaleLowerCase('pt-BR');const match=clients.find(c=>c.name.toLocaleLowerCase('pt-BR').startsWith(value));$('nameSuggestion').textContent=value&&match?'Cliente já cadastrado: '+match.name+' · '+match.address:'';if(match&&match.name.toLocaleLowerCase('pt-BR')===value&&!$('address').value)$('address').value=match.address});
 $('optimizeBtn').addEventListener('click',optimizeRoute);
 $('clearRoute').addEventListener('click',()=>{clearRouteVisuals();$('routeMeta').textContent='Cálculo apagado. Você pode calcular novamente.';render()});
 function tab(which){const route=which==='route';if(route){setTimeout(()=>{ensureMap();if(routeMap)routeMap.invalidateSize()},200)}$('clientsPanel').classList.toggle('hidden',route);$('routePanel').classList.toggle('hidden',!route);$('tabClients').classList.toggle('active',!route);$('tabRoute').classList.toggle('active',route);if(route&&!origin)locate()}
