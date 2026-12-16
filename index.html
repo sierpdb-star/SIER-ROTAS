@@ -81,11 +81,18 @@ function render(){
  $('total').textContent=clients.length;$('countLabel').textContent=clients.length+' clientes';
  $('nearbyTotal').textContent=origin?nearby.length:'—';
  $('routeCount').textContent=origin?nearby.length+' no raio · '+outside+' fora':'GPS necessário';
- $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':(c.locationSource==='searching'?'Buscando...':(c.locationSource==='not_found'?'Cole o link':'A localizar')))+'</span><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
+ $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':(c.locationSource==='searching'?'Buscando...':(c.locationSource==='not_found'?'Cole o link':'A localizar')))+'</span><button class="secondary" data-loc="'+c.id+'" type="button">📍</button><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
  if(!origin){$('routeList').innerHTML='<div class="empty">Ative o GPS para filtrar os clientes dentro de 30 km.</div>'}
  else if(!nearby.length){$('routeList').innerHTML='<div class="empty">Nenhum cliente localizado dentro do raio de 30 km. Clientes sem coordenadas precisam de um link de localização válido.</div>'}
  else{const display=optimizedStops||nearby;$('routeList').innerHTML=display.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+(c.roadDistance?((c.roadDistance/1000).toFixed(1)+' km de via'):c.distance.toFixed(1)+' km em linha reta')+'</span></div>').join()}
  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save()}));
+ document.querySelectorAll('[data-loc]').forEach(b=>b.addEventListener('click',()=>{
+  const item=clients.find(c=>c.id===b.dataset.loc);if(!item)return;
+  const link=prompt('Cole o link completo de compartilhamento do Google Maps deste cliente:');
+  if(link===null)return;const point=coordsFromLink(link);
+  if(!point){alert('Não consegui ler as coordenadas. Abra o Google Maps, compartilhe o local e copie o link completo.');return}
+  item.coords=point;item.locationSource='link';item.locationUrl=link;optimizedStops=null;save();
+ }));
 }
 
 function ensureMap(){
@@ -150,7 +157,7 @@ $('clientForm').addEventListener('submit',async e=>{
  if(!name||!address)return;
  const id=crypto.randomUUID?crypto.randomUUID():String(Date.now());
  const linkedCoords=coordsFromLink(link);
- clients.push({id,name,address,coords:linkedCoords,locationSource:linkedCoords?'link':'pending',createdAt:new Date().toISOString()});
+ clients.push({id,name,address,coords:linkedCoords,locationSource:linkedCoords?'link':'pending',locationUrl:linkedCoords?link:'',createdAt:new Date().toISOString()});
  save();e.target.reset();
  if(link&&!linkedCoords){alert('Não consegui ler as coordenadas desse link. Vou tentar localizar pelo endereço; se não encontrar, cole um link completo do Google Maps.')}
  if(!linkedCoords){
