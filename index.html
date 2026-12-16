@@ -81,7 +81,7 @@ function render(){
  $('total').textContent=clients.length;$('countLabel').textContent=clients.length+' clientes';
  $('nearbyTotal').textContent=origin?nearby.length:'—';
  $('routeCount').textContent=origin?nearby.length+' no raio · '+outside+' fora':'GPS necessário';
- $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':'A localizar')+'</span><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
+ $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':(c.locationSource==='searching'?'Buscando...':(c.locationSource==='not_found'?'Cole o link':'A localizar')))+'</span><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
  if(!origin){$('routeList').innerHTML='<div class="empty">Ative o GPS para filtrar os clientes dentro de 30 km.</div>'}
  else if(!nearby.length){$('routeList').innerHTML='<div class="empty">Nenhum cliente localizado dentro do raio de 30 km. Clientes sem coordenadas precisam de um link de localização válido.</div>'}
  else{const display=optimizedStops||nearby;$('routeList').innerHTML=display.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+(c.roadDistance?((c.roadDistance/1000).toFixed(1)+' km de via'):c.distance.toFixed(1)+' km em linha reta')+'</span></div>').join()}
@@ -130,13 +130,39 @@ async function optimizeRoute(){
 }
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-$('clientForm').addEventListener('submit',e=>{
+let lastGeocodeAt=0;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function geocodeAddress(address){
+ const pause=Math.max(0,1100-(Date.now()-lastGeocodeAt));if(pause)await wait(pause);
+ lastGeocodeAt=Date.now();
+ const query=address+', Brasil';
+ const url='https://photon.komoot.io/api/?q='+encodeURIComponent(query)+'&limit=1&lang=pt'+(origin?'&lat='+origin.lat+'&lon='+origin.lon:'');
+ const response=await fetch(url,{headers:{'Accept':'application/geo+json'}});
+ if(!response.ok)throw new Error('Busca de endereço indisponível (HTTP '+response.status+').');
+ const data=await response.json(),feature=data.features?.[0];
+ if(!feature?.geometry?.coordinates)return null;
+ const [lon,lat]=feature.geometry.coordinates;
+ if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
+ return {lat,lon,label:feature.properties?.name||feature.properties?.street||address};
+}
+$('clientForm').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('name').value.trim(),address=$('address').value.trim(),link=$('mapLink').value.trim();
  if(!name||!address)return;
- const coords=coordsFromLink(link);
- clients.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name,address,coords,locationSource:coords?'link':'pending',createdAt:new Date().toISOString()});
+ const id=crypto.randomUUID?crypto.randomUUID():String(Date.now());
+ const linkedCoords=coordsFromLink(link);
+ clients.push({id,name,address,coords:linkedCoords,locationSource:linkedCoords?'link':'pending',createdAt:new Date().toISOString()});
  save();e.target.reset();
- if(link&&!coords)alert('Não consegui identificar coordenadas nesse link. O cliente foi salvo e você poderá corrigir a localização depois usando um link completo do Maps.');
+ if(link&&!linkedCoords){alert('Não consegui ler as coordenadas desse link. Vou tentar localizar pelo endereço; se não encontrar, cole um link completo do Google Maps.')}
+ if(!linkedCoords){
+  const item=clients.find(c=>c.id===id);
+  if(item){item.locationSource='searching';save()}
+  try{
+   const coords=await geocodeAddress(address);
+   const saved=clients.find(c=>c.id===id);
+   if(saved){if(coords){saved.coords=coords;saved.locationSource='geocoded'}else{saved.locationSource='not_found'}save()}
+   if(!coords)alert('Não encontrei esse endereço com segurança. Edite o cliente e cole o link de localização do Google Maps.');
+  }catch(err){const saved=clients.find(c=>c.id===id);if(saved){saved.locationSource='not_found';save()}alert('O cliente foi salvo, mas a busca automática falhou. Você pode colar o link do Maps depois. '+err.message)}
+ }
 });
 function locate(){if(!navigator.geolocation){alert('Este aparelho não disponibilizou GPS neste navegador.');return}
  $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';
