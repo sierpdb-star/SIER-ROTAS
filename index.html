@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101b2b">
 <title>SIER ROTAS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121e30;--panel2:#18263b;--line:#263850;--muted:#9aacc2;--text:#f4f7fb;--blue:#48a4ff;--green:#45d3a0;--red:#ff7373}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101d31 0%,var(--bg) 45%);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -17,6 +18,8 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 .notice{border:1px solid #34516c;background:#11253a;border-radius:12px;padding:12px;color:#bdd7ef;font-size:12px;line-height:1.5;margin-top:12px}
 .client{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #24364c}.client:last-child{border:0;padding-bottom:0}.number{width:34px;height:34px;border-radius:11px;background:#1c3855;color:#8ecaff;display:grid;place-items:center;font-weight:700;flex:none}.clientmain{min-width:0;flex:1}.clientmain b{display:block;font-size:14px}.clientmain span{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.tag{font-size:10px;color:#f5ca7a;border:1px solid #665333;border-radius:99px;padding:4px 7px;white-space:nowrap}.tag.ok{color:#6de0b7;border-color:#28634f}.delete{background:transparent;color:#9bafc5;padding:8px;font-size:18px}.empty{text-align:center;padding:24px 10px;color:var(--muted);font-size:13px}.tabs{display:flex;gap:8px;margin:0 0 15px}.tab{flex:1;background:#101c2d;color:#9db0c7;border:1px solid var(--line)}.tab.active{background:#1d3854;color:#fff;border-color:#3979ad}.hidden{display:none!important}.foot{text-align:center;color:#71859c;font-size:11px;margin:24px 0 0}
 @media(min-width:600px){.app{padding:26px 24px}.stats{gap:13px}.stat{padding:16px}}
+
+#routeMap{height:330px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:14px;background:#0c1727}.route-actions{display:flex;gap:8px;margin-top:12px}.route-actions button{flex:1}.route-meta{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.5}.leaflet-container{font:12px system-ui}
 </style>
 </head>
 <body>
@@ -40,16 +43,18 @@ button{border:0;border-radius:12px;padding:13px 15px;font:600 14px system-ui;cur
 </section>
 <section id="routePanel" class="hidden">
 <div class="card"><div class="cardhead"><h3>Ponto de partida</h3><span class="hint">Sua posição atual</span></div><p class="sub" id="originText">Aguardando localização do aparelho.</p><button class="secondary gps" id="getGps">◎ Usar minha localização atual</button><div class="notice">A origem acompanha sua posição atual. O raio de 30 km será aplicado às coordenadas dos clientes assim que os pontos forem localizados.</div></div>
-<div class="card"><div class="cardhead"><h3>Sequência de visitas</h3><span class="hint" id="routeCount">0 paradas</span></div><div id="routeList" class="empty">Cadastre clientes para montar sua rota.</div><div class="notice">Nesta primeira versão, o cadastro fica salvo neste aparelho. O cálculo do melhor caminho pelas ruas e a exibição do traçado no mapa serão ligados na próxima etapa; ainda não estamos simulando uma rota otimizada.</div></div>
+<div class="card"><div class="cardhead"><h3>Sequência de visitas</h3><span class="hint" id="routeCount">0 paradas</span></div><button class="primary" id="optimizeBtn" type="button">↗ Calcular melhor sequência</button><div class="route-meta" id="routeMeta">A rota será calculada pelas vias disponíveis, sem retorno obrigatório ao ponto de partida.</div><div id="routeMap"></div><div id="routeList" class="empty">Cadastre clientes e obtenha o GPS para calcular a rota.</div><div class="route-actions"><button class="secondary" id="openGoogle" type="button" disabled>Abrir navegação</button><button class="secondary" id="clearRoute" type="button">Limpar cálculo</button></div><div class="notice">O cálculo usa a rede viária do OpenStreetMap via OSRM. É uma estimativa de percurso, sem trânsito ao vivo. O servidor público pode limitar ou indisponibilizar pedidos.</div></div>
 </section>
 <p class="foot">SIER CORP · Seus cadastros ficam salvos neste aparelho.</p>
 </main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 const KEY='sier_rotas_clients_v1';
 let clients=JSON.parse(localStorage.getItem(KEY)||'[]');
 let origin=null;
+let optimizedStops=null, routeMap=null, routeLayer=null, routeMarkers=[];
 const $=id=>document.getElementById(id);
-function save(){localStorage.setItem(KEY,JSON.stringify(clients));render()}
+function save(){localStorage.setItem(KEY,JSON.stringify(clients));optimizedStops=null;render()}
 function coordsFromLink(value){
  if(!value)return null;
  let s=value.trim();
@@ -79,9 +84,51 @@ function render(){
  $('clientList').innerHTML=clients.length?clients.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag '+(c.coords?'ok':'')+'">'+(c.coords?'Localizado':'A localizar')+'</span><button class="delete" data-del="'+c.id+'" aria-label="Excluir '+esc(c.name)+'">×</button></div>').join():'<div class="empty">Ainda não há clientes cadastrados.</div>';
  if(!origin){$('routeList').innerHTML='<div class="empty">Ative o GPS para filtrar os clientes dentro de 30 km.</div>'}
  else if(!nearby.length){$('routeList').innerHTML='<div class="empty">Nenhum cliente localizado dentro do raio de 30 km. Clientes sem coordenadas precisam de um link de localização válido.</div>'}
- else{$('routeList').innerHTML=nearby.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+c.distance.toFixed(1)+' km</span></div>').join()}
+ else{const display=optimizedStops||nearby;$('routeList').innerHTML=display.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+(c.roadDistance?((c.roadDistance/1000).toFixed(1)+' km de via'):c.distance.toFixed(1)+' km em linha reta')+'</span></div>').join()}
  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save()}));
 }
+
+function ensureMap(){
+ if(routeMap||!window.L)return;
+ routeMap=L.map('routeMap').setView([-16.59,-39.10],11);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(routeMap);
+ routeLayer=L.geoJSON(null,{style:{color:'#168cf0',weight:5,opacity:.9}}).addTo(routeMap);
+}
+function drawRoute(geometry,stops){
+ ensureMap();if(!routeMap)return;
+ routeLayer.clearLayers();routeMarkers.forEach(m=>routeMap.removeLayer(m));routeMarkers=[];
+ routeLayer.addData(geometry);
+ const all=[origin,...stops.map(s=>s.coords)];
+ all.forEach((p,i)=>{const marker=L.marker([p.lat,p.lon]).addTo(routeMap).bindPopup(i===0?'Início — sua localização':(i)+'. '+esc(stops[i-1].name));routeMarkers.push(marker)});
+ const bounds=L.latLngBounds(all.map(p=>[p.lat,p.lon]));routeMap.fitBounds(bounds.pad(.15));
+ setTimeout(()=>routeMap.invalidateSize(),150);
+}
+async function optimizeRoute(){
+ if(!origin){alert('Obtenha sua localização atual primeiro.');return}
+ const stops=clients.filter(c=>c.coords&&Number.isFinite(c.coords.lat)&&Number.isFinite(c.coords.lon)).map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=30);
+ if(!stops.length){alert('Não há clientes com coordenadas válidas dentro de 30 km.');return}
+ if(stops.length>99){alert('Para este servidor de demonstração, reduza a rota para no máximo 99 clientes.');return}
+ const btn=$('optimizeBtn');btn.disabled=true;btn.textContent='Calculando pelas ruas...';$('routeMeta').textContent='Consultando a rede viária. Aguarde.';
+ try{
+  const points=[origin,...stops.map(s=>s.coords)].map(p=>p.lon+','+p.lat).join(';');
+  const url='https://router.project-osrm.org/trip/v1/driving/'+points+'?roundtrip=false&source=first&destination=last&overview=full&geometries=geojson&steps=false';
+  const response=await fetch(url,{headers:{'Accept':'application/json'}});
+  if(!response.ok)throw new Error('Servidor de rotas respondeu HTTP '+response.status);
+  const data=await response.json();
+  if(data.code!=='Ok'||!data.trips?.length||!data.waypoints)throw new Error('Não foi possível ligar todos os pontos por ruas. Confira as localizações dos clientes.');
+  const ordered=data.waypoints.map((w,inputIndex)=>({w,inputIndex})).sort((a,b)=>a.w.waypoint_index-b.w.waypoint_index);
+  const indices=ordered.map(x=>x.inputIndex).filter(i=>i!==0);
+  optimizedStops=indices.map((inputIndex,i)=>({...stops[inputIndex-1],roadDistance:data.trips[0].legs?.[i]?.distance||0,roadDuration:data.trips[0].legs?.[i]?.duration||0}));
+  const trip=data.trips[0],km=(trip.distance/1000).toFixed(1),mins=Math.round(trip.duration/60);
+  $('routeMeta').textContent='Percurso pelas ruas: '+km+' km · cerca de '+mins+' min · '+optimizedStops.length+' visitas. Estimativa sem trânsito ao vivo.';
+  $('routeCount').textContent=optimizedStops.length+' paradas otimizadas';
+  $('openGoogle').disabled=false;
+  $('openGoogle').onclick=()=>{const coords=[origin,...optimizedStops.map(s=>s.coords)];const dest=coords[coords.length-1];const waypoints=coords.slice(1,-1).map(p=>p.lat+','+p.lon).join('|');const g='https://www.google.com/maps/dir/?api=1&origin='+origin.lat+','+origin.lon+'&destination='+dest.lat+','+dest.lon+(waypoints?'&waypoints='+encodeURIComponent(waypoints):'')+'&travelmode=driving';window.open(g,'_blank','noopener')};
+  render();drawRoute(trip.geometry,optimizedStops);
+ }catch(err){optimizedStops=null;$('routeMeta').textContent='Falha no cálculo: '+err.message;$('openGoogle').disabled=true;render();alert('Não consegui calcular a rota agora. '+err.message)}
+ finally{btn.disabled=false;btn.textContent='↗ Calcular melhor sequência'}
+}
+
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('clientForm').addEventListener('submit',e=>{
  e.preventDefault();const name=$('name').value.trim(),address=$('address').value.trim(),link=$('mapLink').value.trim();
@@ -95,7 +142,9 @@ function locate(){if(!navigator.geolocation){alert('Este aparelho não disponibi
  $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';
  navigator.geolocation.getCurrentPosition(p=>{origin={lat:p.coords.latitude,lon:p.coords.longitude};$('gpsStatus').textContent='Ativo';$('originText').textContent='Localização atual obtida com precisão aproximada de '+Math.round(p.coords.accuracy)+' m.';render()},err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
  $('getGps').addEventListener('click',locate);
-function tab(which){const route=which==='route';$('clientsPanel').classList.toggle('hidden',route);$('routePanel').classList.toggle('hidden',!route);$('tabClients').classList.toggle('active',!route);$('tabRoute').classList.toggle('active',route);if(route&&!origin)locate()}
+$('optimizeBtn').addEventListener('click',optimizeRoute);
+$('clearRoute').addEventListener('click',()=>{optimizedStops=null;$('routeMeta').textContent='Cálculo apagado. Você pode calcular novamente.';$('openGoogle').disabled=true;if(routeLayer)routeLayer.clearLayers();routeMarkers.forEach(m=>routeMap.removeLayer(m));routeMarkers=[];render()});
+function tab(which){const route=which==='route';if(route){setTimeout(()=>{ensureMap();if(routeMap)routeMap.invalidateSize()},200)}$('clientsPanel').classList.toggle('hidden',route);$('routePanel').classList.toggle('hidden',!route);$('tabClients').classList.toggle('active',!route);$('tabRoute').classList.toggle('active',route);if(route&&!origin)locate()}
 $('tabClients').addEventListener('click',()=>tab('clients'));$('tabRoute').addEventListener('click',()=>tab('route'));
 render();
 </script>
