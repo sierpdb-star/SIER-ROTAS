@@ -54,7 +54,8 @@ let clients=JSON.parse(localStorage.getItem(KEY)||'[]');
 let origin=null;
 let optimizedStops=null, routeMap=null, routeLayer=null, routeMarkers=[];
 const $=id=>document.getElementById(id);
-function save(){localStorage.setItem(KEY,JSON.stringify(clients));optimizedStops=null;render()}
+function clearRouteVisuals(){optimizedStops=null;$('openGoogle').disabled=true;if(routeLayer)routeLayer.clearLayers();routeMarkers.forEach(m=>routeMap&&routeMap.removeLayer(m));routeMarkers=[];$('routeMeta').textContent='Há alterações nos clientes ou na origem. A sequência será recalculada.'}
+function save(){localStorage.setItem(KEY,JSON.stringify(clients));clearRouteVisuals();render()}
 function coordsFromLink(value){
  if(!value)return null;
  let s=value.trim();
@@ -85,13 +86,13 @@ function render(){
  if(!origin){$('routeList').innerHTML='<div class="empty">Ative o GPS para filtrar os clientes dentro de 30 km.</div>'}
  else if(!nearby.length){$('routeList').innerHTML='<div class="empty">Nenhum cliente localizado dentro do raio de 30 km. Clientes sem coordenadas precisam de um link de localização válido.</div>'}
  else{const display=optimizedStops||nearby;$('routeList').innerHTML=display.map((c,i)=>'<div class="client"><div class="number">'+(i+1)+'</div><div class="clientmain"><b>'+esc(c.name)+'</b><span>'+esc(c.address)+'</span></div><span class="tag ok">'+(c.roadDistance?((c.roadDistance/1000).toFixed(1)+' km de via'):c.distance.toFixed(1)+' km em linha reta')+'</span></div>').join()}
- document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save()}));
+ document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save();autoOptimizeRoute()}));
  document.querySelectorAll('[data-loc]').forEach(b=>b.addEventListener('click',()=>{
   const item=clients.find(c=>c.id===b.dataset.loc);if(!item)return;
   const link=prompt('Cole o link completo de compartilhamento do Google Maps deste cliente:');
   if(link===null)return;const point=coordsFromLink(link);
   if(!point){alert('Não consegui ler as coordenadas. Abra o Google Maps, compartilhe o local e copie o link completo.');return}
-  item.coords=point;item.locationSource='link';item.locationUrl=link;optimizedStops=null;save();
+  item.coords=point;item.locationSource='link';item.locationUrl=link;save();autoOptimizeRoute();
  }));
 }
 
@@ -110,10 +111,10 @@ function drawRoute(geometry,stops){
  const bounds=L.latLngBounds(all.map(p=>[p.lat,p.lon]));routeMap.fitBounds(bounds.pad(.15));
  setTimeout(()=>routeMap.invalidateSize(),150);
 }
-async function optimizeRoute(){
+async function optimizeRoute(silent=false){
  if(!origin){alert('Obtenha sua localização atual primeiro.');return}
  const stops=clients.filter(c=>c.coords&&Number.isFinite(c.coords.lat)&&Number.isFinite(c.coords.lon)).map(c=>({...c,distance:distanceKm(origin,c.coords)})).filter(c=>c.distance<=30);
- if(!stops.length){alert('Não há clientes com coordenadas válidas dentro de 30 km.');return}
+ if(!stops.length){$('routeMeta').textContent='Nenhum cliente localizado dentro de 30 km para calcular.';if(!silent)alert('Não há clientes com coordenadas válidas dentro de 30 km.');return}
  if(stops.length>99){alert('Para este servidor de demonstração, reduza a rota para no máximo 99 clientes.');return}
  const btn=$('optimizeBtn');btn.disabled=true;btn.textContent='Calculando pelas ruas...';$('routeMeta').textContent='Consultando a rede viária. Aguarde.';
  try{
@@ -132,10 +133,11 @@ async function optimizeRoute(){
   $('openGoogle').disabled=false;
   $('openGoogle').onclick=()=>{const coords=[origin,...optimizedStops.map(s=>s.coords)];const dest=coords[coords.length-1];const waypoints=coords.slice(1,-1).map(p=>p.lat+','+p.lon).join('|');const g='https://www.google.com/maps/dir/?api=1&origin='+origin.lat+','+origin.lon+'&destination='+dest.lat+','+dest.lon+(waypoints?'&waypoints='+encodeURIComponent(waypoints):'')+'&travelmode=driving';window.open(g,'_blank','noopener')};
   render();drawRoute(trip.geometry,optimizedStops);
- }catch(err){optimizedStops=null;$('routeMeta').textContent='Falha no cálculo: '+err.message;$('openGoogle').disabled=true;render();alert('Não consegui calcular a rota agora. '+err.message)}
+ }catch(err){optimizedStops=null;$('routeMeta').textContent='Falha no cálculo: '+err.message;$('openGoogle').disabled=true;render();if(!silent)alert('Não consegui calcular a rota agora. '+err.message)}
  finally{btn.disabled=false;btn.textContent='↗ Calcular melhor sequência'}
 }
 
+function autoOptimizeRoute(){if(origin)optimizeRoute(true)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let lastGeocodeAt=0;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -158,7 +160,7 @@ $('clientForm').addEventListener('submit',async e=>{
  const id=crypto.randomUUID?crypto.randomUUID():String(Date.now());
  const linkedCoords=coordsFromLink(link);
  clients.push({id,name,address,coords:linkedCoords,locationSource:linkedCoords?'link':'pending',locationUrl:linkedCoords?link:'',createdAt:new Date().toISOString()});
- save();e.target.reset();
+ save();e.target.reset();if(linkedCoords)autoOptimizeRoute();
  if(link&&!linkedCoords){alert('Não consegui ler as coordenadas desse link. Vou tentar localizar pelo endereço; se não encontrar, cole um link completo do Google Maps.')}
  if(!linkedCoords){
   const item=clients.find(c=>c.id===id);
@@ -166,17 +168,17 @@ $('clientForm').addEventListener('submit',async e=>{
   try{
    const coords=await geocodeAddress(address);
    const saved=clients.find(c=>c.id===id);
-   if(saved){if(coords){saved.coords=coords;saved.locationSource='geocoded'}else{saved.locationSource='not_found'}save()}
+   if(saved){if(coords){saved.coords=coords;saved.locationSource='geocoded'}else{saved.locationSource='not_found'}save();if(coords)autoOptimizeRoute()}
    if(!coords)alert('Não encontrei esse endereço com segurança. Edite o cliente e cole o link de localização do Google Maps.');
   }catch(err){const saved=clients.find(c=>c.id===id);if(saved){saved.locationSource='not_found';save()}alert('O cliente foi salvo, mas a busca automática falhou. Você pode colar o link do Maps depois. '+err.message)}
  }
 });
 function locate(){if(!navigator.geolocation){alert('Este aparelho não disponibilizou GPS neste navegador.');return}
  $('gpsStatus').textContent='...';$('originText').textContent='Obtendo sua localização...';
- navigator.geolocation.getCurrentPosition(p=>{origin={lat:p.coords.latitude,lon:p.coords.longitude};$('gpsStatus').textContent='Ativo';$('originText').textContent='Localização atual obtida com precisão aproximada de '+Math.round(p.coords.accuracy)+' m.';render()},err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
+ navigator.geolocation.getCurrentPosition(p=>{origin={lat:p.coords.latitude,lon:p.coords.longitude};clearRouteVisuals();$('gpsStatus').textContent='Ativo';$('originText').textContent='Localização atual obtida com precisão aproximada de '+Math.round(p.coords.accuracy)+' m.';render();autoOptimizeRoute()},err=>{$('gpsStatus').textContent='—';$('originText').textContent='Não foi possível obter a localização. Verifique a permissão de GPS.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
  $('getGps').addEventListener('click',locate);
 $('optimizeBtn').addEventListener('click',optimizeRoute);
-$('clearRoute').addEventListener('click',()=>{optimizedStops=null;$('routeMeta').textContent='Cálculo apagado. Você pode calcular novamente.';$('openGoogle').disabled=true;if(routeLayer)routeLayer.clearLayers();routeMarkers.forEach(m=>routeMap.removeLayer(m));routeMarkers=[];render()});
+$('clearRoute').addEventListener('click',()=>{clearRouteVisuals();$('routeMeta').textContent='Cálculo apagado. Você pode calcular novamente.';render()});
 function tab(which){const route=which==='route';if(route){setTimeout(()=>{ensureMap();if(routeMap)routeMap.invalidateSize()},200)}$('clientsPanel').classList.toggle('hidden',route);$('routePanel').classList.toggle('hidden',!route);$('tabClients').classList.toggle('active',!route);$('tabRoute').classList.toggle('active',route);if(route&&!origin)locate()}
 $('tabClients').addEventListener('click',()=>tab('clients'));$('tabRoute').addEventListener('click',()=>tab('route'));
 render();
