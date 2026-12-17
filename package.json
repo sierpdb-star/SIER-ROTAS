@@ -1,0 +1,16 @@
+{
+  "name": "sier-rotas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SIER ROTAS",
+  "scripts": {
+    "android:sync": "mkdir -p www && cp index.html www/index.html && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
