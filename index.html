@@ -94,7 +94,7 @@ function render(){
  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{clients=clients.filter(c=>c.id!==b.dataset.del);save();autoOptimizeRoute()}));
  document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{const panel=document.getElementById('panel-'+b.dataset.open);if(!panel)return;const open=panel.hidden;panel.hidden=!open;b.setAttribute('aria-expanded',String(open))}));
  document.querySelectorAll('[data-status]').forEach(b=>b.addEventListener('click',()=>{const c=clients.find(x=>x.id===b.dataset.id);if(!c)return;c.deliveryStatus=b.dataset.status;c.deliveryStatusAt=new Date().toISOString();save();autoOptimizeRoute()}));
- document.querySelectorAll('[data-reinclude]').forEach(b=>b.addEventListener('click',()=>{const c=clients.find(x=>x.id===b.dataset.reinclude);if(!c)return;c.deliveryStatus='pending';c.deliveryStatusAt=new Date().toISOString();save();autoOptimizeRoute()}));
+ document.querySelectorAll('[data-reinclude]').forEach(b=>b.addEventListener('click',()=>reincludeClient(b.dataset.reinclude)));
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editClient(b.dataset.edit)));
  document.querySelectorAll('[data-loc]').forEach(b=>b.addEventListener('click',()=>{
   const item=clients.find(c=>c.id===b.dataset.loc);if(!item)return;
@@ -147,6 +147,42 @@ async function optimizeRoute(silent=false){
 }
 
 function autoOptimizeRoute(){if(origin)optimizeRoute(true)}
+
+async function reincludeClient(id){
+ const c=clients.find(x=>x.id===id);if(!c)return;
+ const choice=prompt('Reincluir '+c.name+' na rota:\n1 - Mesmo endereço\n2 - Outro endereço');
+ if(choice===null)return;
+ if(choice.trim()==='1'){
+  c.deliveryStatus='pending';c.deliveryStatusAt=new Date().toISOString();save();autoOptimizeRoute();return;
+ }
+ if(choice.trim()!=='2'){alert('Escolha 1 para mesmo endereço ou 2 para outro endereço.');return}
+ c.addressHistory=Array.isArray(c.addressHistory)?c.addressHistory:[];
+ const previous={address:c.address,coords:c.coords||null,locationUrl:c.locationUrl||'',locationSource:c.locationSource||'',savedAt:new Date().toISOString()};
+ const saved=c.addressHistory.some(a=>a.address===previous.address&&JSON.stringify(a.coords)===JSON.stringify(previous.coords));
+ if(!saved)c.addressHistory.push(previous);
+ const options=c.addressHistory.map((a,i)=>(i+1)+' - '+a.address).join('\n');
+ const selection=prompt('Outro endereço para '+c.name+':\n'+(options?options+'\n':'')+(c.addressHistory.length+1)+' - Adicionar novo endereço\n\nDigite o número desejado.');
+ if(selection===null)return;
+ const n=Number(selection.trim());
+ if(Number.isInteger(n)&&n>=1&&n<=c.addressHistory.length){
+  const chosen=c.addressHistory[n-1];c.address=chosen.address;c.coords=chosen.coords||null;c.locationUrl=chosen.locationUrl||'';c.locationSource=chosen.locationSource||'not_found';c.deliveryStatus='pending';c.deliveryStatusAt=new Date().toISOString();save();autoOptimizeRoute();return;
+ }
+ if(n!==c.addressHistory.length+1){alert('Opção inválida. O cliente não foi reincluído.');return}
+ const address=prompt('Digite o novo endereço de '+c.name+':');
+ if(address===null)return;
+ if(!address.trim()){alert('Informe um endereço válido.');return}
+ const link=prompt('Cole o link de localização do Google Maps (opcional):')||'';
+ const point=coordsFromLink(link);
+ c.address=address.trim();c.locationUrl=point?link.trim():'';c.coords=point;c.locationSource=point?'link':'searching';c.deliveryStatus='pending';c.deliveryStatusAt=new Date().toISOString();save();
+ if(point){autoOptimizeRoute();return}
+ try{
+  const coords=await geocodeAddress(c.address);
+  const current=clients.find(x=>x.id===id);if(!current)return;
+  if(coords){current.coords=coords;current.locationSource='geocoded';save();autoOptimizeRoute()}
+  else{current.locationSource='not_found';save();alert('O endereço foi salvo, mas não foi localizado. Abra Editar cliente e adicione o link do Maps para posicionar corretamente.')}
+ }catch(err){const current=clients.find(x=>x.id===id);if(current){current.locationSource='not_found';save()}alert('Endereço salvo, mas a busca falhou: '+err.message)}
+}
+
 function editClient(id){const c=clients.find(x=>x.id===id);if(!c)return;const oldAddress=c.address;const name=prompt('Nome do cliente:',c.name);if(name===null)return;const address=prompt('Endereço do cliente:',c.address);if(address===null)return;const link=prompt('Link do Google Maps (opcional; cole apenas se quiser corrigir o ponto):',c.locationUrl||'');if(link===null)return;const point=coordsFromLink(link);c.name=name.trim();c.address=address.trim();if(point){c.locationUrl=link.trim();c.coords=point;c.locationSource='link';save();autoOptimizeRoute();return}if(c.address===oldAddress){save();autoOptimizeRoute();return}c.locationUrl='';c.coords=null;c.locationSource='searching';save();geocodeAddress(c.address).then(coords=>{const current=clients.find(x=>x.id===id);if(!current)return;if(coords){current.coords=coords;current.locationSource='geocoded'}else current.locationSource='not_found';save();if(coords)autoOptimizeRoute()}).catch(err=>{const current=clients.find(x=>x.id===id);if(current)current.locationSource='not_found';save();alert('Cliente atualizado, mas a busca falhou: '+err.message)})}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let lastGeocodeAt=0;
