@@ -8,7 +8,6 @@ on:
       - "package.json"
       - "package-lock.json"
       - "capacitor.config.json"
-      - "assets/icon.svg"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -39,35 +38,6 @@ jobs:
 
       - name: Sincronizar aplicativo
         run: npx cap sync android
-
-      - name: Gerar ícones do aplicativo
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y librsvg2-bin
-          RES="android/app/src/main/res"
-          mkdir -p "$RES/mipmap-anydpi-v26"
-          mkdir -p "$RES/values"
-          for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            density="${spec%%:*}"
-            size="${spec##*:}"
-            mkdir -p "$RES/mipmap-$density"
-            rsvg-convert -w "$size" -h "$size" assets/icon.svg > "$RES/mipmap-$density/ic_launcher.png"
-            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
-            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_foreground.png"
-          done
-          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-          </adaptive-icon>
-          EOF
-          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
-          cat > "$RES/values/ic_launcher_background.xml" <<'EOF'
-          <resources>
-              <color name="ic_launcher_background">#06111F</color>
-          </resources>
-          EOF
 
       - name: Configurar Java
         uses: actions/setup-java@v4
